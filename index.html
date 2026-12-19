@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Environmental Monitoring: ThingSpeak + Blynk Dashboard</title>
+<meta name="description" content="Cloud IoT environmental monitoring dashboard using ThingSpeak and Blynk. Demo mode by default; live ThingSpeak mode with a Channel ID.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef1ec;--card:#fbfcfa;--ink:#1c2b27;--mute:#5d6e68;--line:#d3dbd5;--ts:#d9701a;--bl:#14a077;--bad:#c23b2e;--ok:#14a077;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root:not([data-theme="light"]){}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101815;--card:#18231f;--ink:#e6efe9;--mute:#93a69d;--line:#2a3a34;--ts:#f08a3c;--bl:#2fd1a0;--bad:#ef6a5c}}
+:root[data-theme="dark"]{--bg:#101815;--card:#18231f;--ink:#e6efe9;--mute:#93a69d;--line:#2a3a34;--ts:#f08a3c;--bl:#2fd1a0;--bad:#ef6a5c}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 48px}
+h1{font:600 26px/1.2 Georgia,"Times New Roman",serif;margin:0 0 4px}
+h2{font:600 17px/1.3 Georgia,serif;margin:0 0 12px}
+p.sub{margin:0;color:var(--mute);max-width:70ch}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:end;margin-bottom:18px}
+.pill{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--card);padding:6px 12px;border-radius:99px;font-size:13px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok);animation:p 2s infinite}
+@keyframes p{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.sec{margin-top:26px}
+.sec>h2{display:flex;align-items:center;gap:10px}
+.tag{font:600 12px/1 "Segoe UI",sans-serif;padding:4px 8px;border-radius:4px;color:#fff}
+.tag.ts{background:var(--ts)}.tag.bl{background:var(--bl);color:#04201a}
+.kpi .l{color:var(--mute);font-size:13px}
+.kpi .v{font:600 30px/1.2 Georgia,serif}
+.kpi .u{font-size:14px;color:var(--mute);margin-left:3px}
+.kpi .s{font-size:12.5px;margin-top:2px}
+.good{color:var(--ok)}.warn{color:var(--ts)}.bad{color:var(--bad)}
+canvas{width:100%;height:150px;display:block}
+.cap{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:6px}
+.gauge{text-align:center}
+.gauge svg{width:100%;max-width:150px}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.sw:first-of-type{border-top:0}
+.sw small{display:block;color:var(--mute)}
+button.t{width:46px;height:26px;border-radius:99px;border:0;background:var(--line);position:relative;cursor:pointer}
+button.t::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+button.t[aria-pressed=true]{background:var(--bl)}
+button.t[aria-pressed=true]::after{left:23px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ts);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:520px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}
+pre{margin:0;overflow-x:auto;font:12.5px/1.5 Consolas,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.node{flex:1 1 130px;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);font-size:13px}
+.node b{display:block;font-size:14px}
+.arrow{align-self:center;color:var(--mute)}
+.log{font:12.5px/1.6 Consolas,Menlo,monospace;max-height:150px;overflow:auto;color:var(--mute)}
+.alert{border-left:4px solid var(--bad);padding:8px 12px;background:var(--bg);margin-bottom:10px;display:none}
+.alert.on{display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input{padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;flex:1 1 150px}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Environmental Monitoring Station</h1>
+    <p class="sub">An ESP32 node publishes air and weather readings to ThingSpeak for storage and charts, and to Blynk for mobile gauges and remote control.</p>
+  </div>
+  <span class="pill"><span class="dot"></span><span id="status">Simulated stream, updates every 3 s</span></span>
+</header>
+
+<div id="alert" class="alert" role="alert"></div>
+
+<div class="grid g4" id="kpis"></div>
+
+<section class="sec">
+  <h2><span class="tag ts">ThingSpeak</span> Channel 2481907 · history and analytics</h2>
+  <div class="grid g2" id="charts"></div>
+  <div class="card" style="margin-top:14px">
+    <div class="cap"><span>Channel feed (last 8 entries)</span><span>Write rate: 1 entry per 15 s on the free tier</span></div>
+    <div class="log" id="feed"></div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2><span class="tag bl">Blynk</span> Mobile app view · virtual pins and control</h2>
+  <div class="grid g2">
+    <div class="card">
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))" id="gauges"></div>
+    </div>
+    <div class="card">
+      <div class="cap"><span>Controls (write to virtual pins)</span></div>
+      <div class="sw"><div>Exhaust fan<small>V10 · auto-on when CO₂ is above 1000 ppm</small></div><button class="t" id="t-fan" aria-pressed="false" aria-label="Exhaust fan"></button></div>
+      <div class="sw"><div>Air purifier<small>V11 · auto-on when PM2.5 is above 35 µg/m³</small></div><button class="t" id="t-pur" aria-pressed="false" aria-label="Air purifier"></button></div>
+      <div class="sw"><div>Push alerts<small>V12 · Blynk notification event "air_alert"</small></div><button class="t" id="t-alt" aria-pressed="true" aria-label="Push alerts"></button></div>
+      <div class="sw"><div>Auto mode<small>V13 · let the node switch devices from thresholds</small></div><button class="t" id="t-auto" aria-pressed="true" aria-label="Auto mode"></button></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>Data path</h2>
+  <div class="card"><div class="flow">
+    <div class="node"><b>Sensors</b>DHT22, MQ-135 / SCD40 (CO₂), PMS5003 (PM2.5)</div><span class="arrow">▶</span>
+    <div class="node"><b>ESP32</b>Reads every 15 s, applies thresholds, drives relays</div><span class="arrow">▶</span>
+    <div class="node"><b>ThingSpeak</b>HTTP/MQTT write to fields 1–4, MATLAB charts, React alerts</div><span class="arrow">+</span>
+    <div class="node"><b>Blynk Cloud</b>Virtual pins V0–V4, app gauges, push events</div><span class="arrow">▶</span>
+    <div class="node"><b>User</b>Web dashboard, phone app, email or push alert</div>
+  </div></div>
+</section>
+
+<section class="sec">
+  <h2>Platform comparison</h2>
+  <div class="card scroll"><table>
+    <tr><th>Feature</th><th>ThingSpeak</th><th>Blynk</th></tr>
+    <tr><td>Main strength</td><td>Data logging, analysis, MATLAB</td><td>Mobile UI and device control</td></tr>
+    <tr><td>Protocols</td><td>REST, MQTT</td><td>Blynk library over TCP/TLS, HTTP API</td></tr>
+    <tr><td>Data model</td><td>Channel with 8 fields</td><td>Datastreams on virtual pins</td></tr>
+    <tr><td>Visualization</td><td>Web charts, gauges, custom MATLAB plots</td><td>Drag-and-drop app and web widgets</td></tr>
+    <tr><td>Alerts</td><td>ThingHTTP, React, TimeControl</td><td>Events with push, email, SMS</td></tr>
+    <tr><td>Best used for</td><td>History and analytics</td><td>Live monitoring and actuation</td></tr>
+  </table>
+  <p class="note">Check each platform's current free-tier limits before deployment, since plans change.</p></div>
+</section>
+
+<section class="sec">
+  <h2>Connect real devices</h2>
+  <div class="grid g2">
+    <div class="card"><div class="cap"><span>ESP32 code (Arduino)</span></div>
+<pre>#include &lt;WiFi.h&gt;
+#include &lt;ThingSpeak.h&gt;
+#define BLYNK_TEMPLATE_ID "TMPLxxxx"
+#define BLYNK_AUTH_TOKEN  "YourBlynkToken"
+#include &lt;BlynkSimpleEsp32.h&gt;
+
+WiFiClient client;
+void loop(){
+  Blynk.run();
+  float t=dht.readTemperature(), h=dht.readHumidity();
+  ThingSpeak.setField(1,t); ThingSpeak.setField(2,h);
+  ThingSpeak.setField(3,pm25); ThingSpeak.setField(4,co2);
+  ThingSpeak.writeFields(2481907,"WRITE_API_KEY");
+  Blynk.virtualWrite(V0,t); Blynk.virtualWrite(V1,h);
+  Blynk.virtualWrite(V2,pm25); Blynk.virtualWrite(V3,co2);
+  delay(15000);
+}</pre></div>
+    <div class="card"><div class="cap"><span>Read your channel (JSON)</span></div>
+<pre>https://api.thingspeak.com/channels/
+  CHANNEL_ID/feeds.json?results=60
+  &amp;api_key=READ_API_KEY</pre>
+      <div class="row" style="margin-top:12px"><input placeholder="Channel ID" aria-label="Channel ID" id="cid" inputmode="numeric"><input placeholder="Read API key (blank if public)" aria-label="Read API key" id="ckey"></div>
+      <div class="row" style="margin-top:8px"><button id="go" style="padding:8px 14px;border:0;border-radius:6px;background:var(--ts);color:#fff;font:inherit;cursor:pointer">Connect live data</button><button id="demo" style="padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer">Back to demo</button></div>
+      <p class="note">Demo mode simulates readings. Live mode reads your ThingSpeak channel every 15 s. Details stay in your browser only. You can also open this page with <code>?channel=ID&amp;key=READKEY</code>. Blynk switches here are display-only; real control happens in the Blynk app.</p>
+    </div>
+  </div>
+</section>
+</div>
+
+<script>
+const M=[
+ {k:'temp',n:'Temperature',u:'°C',pin:'V0',min:15,max:40,v:27,d:.5,fmt:1,warn:32,c:'--ts'},
+ {k:'hum',n:'Humidity',u:'%',pin:'V1',min:0,max:100,v:58,d:1.5,fmt:0,warn:80,c:'--bl'},
+ {k:'pm',n:'PM2.5',u:'µg/m³',pin:'V2',min:0,max:150,v:22,d:4,fmt:0,warn:35,c:'--bad'},
+ {k:'co2',n:'CO₂',u:'ppm',pin:'V3',min:350,max:2000,v:620,d:60,fmt:0,warn:1000,c:'--ink'}
+];
+const H=40,st={fan:false,pur:false,alt:true,auto:true};
+M.forEach(m=>m.h=Array.from({length:H},()=>m.v));
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function cls(m){return m.v>m.warn*1.5?'bad':m.v>m.warn?'warn':'good'}
+function lab(m){return m.v>m.warn*1.5?'Poor':m.v>m.warn?'Elevated':'Normal'}
+// build UI
+$('kpis').innerHTML=M.map(m=>`<div class="card kpi"><div class="l">${m.n} · ${m.pin}</div><div><span class="v" id="v-${m.k}"></span><span class="u">${m.u}</span></div><div class="s" id="s-${m.k}"></div></div>`).join('');
+$('charts').innerHTML=M.map(m=>`<div class="card"><div class="cap"><span>Field ${M.indexOf(m)+1}: ${m.n}</span><span id="r-${m.k}"></span></div><canvas id="c-${m.k}" aria-label="${m.n} history chart" role="img"></canvas></div>`).join('');
+$('gauges').innerHTML=M.map(m=>`<div class="gauge"><svg viewBox="0 0 120 80"><path d="M15 70A45 45 0 0 1 105 70" fill="none" stroke="var(--line)" stroke-width="10" stroke-linecap="round"/><path id="ga-${m.k}" d="M15 70A45 45 0 0 1 105 70" fill="none" stroke="var(--bl)" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/><text id="gt-${m.k}" x="60" y="62" text-anchor="middle" font-size="18" font-weight="600" fill="var(--ink)"></text></svg><div style="font-size:13px">${m.n}</div><div style="font-size:12px;color:var(--mute)">${m.pin}</div></div>`).join('');
+const log=[];
+function draw(m){
+  const cv=$('c-'+m.k),r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+  cv.width=w*r;cv.height=h*r;const x=cv.getContext('2d');x.scale(r,r);
+  const lo=Math.min(...m.h,m.warn*.6),hi=Math.max(...m.h,m.warn*1.05),py=v=>h-14-(v-lo)/(hi-lo)*(h-28);
+  x.strokeStyle=css('--line');x.lineWidth=1;x.font='11px sans-serif';x.fillStyle=css('--mute');
+  for(let i=0;i<4;i++){const y=14+i*(h-28)/3;x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke();x.fillText((hi-(hi-lo)*i/3).toFixed(m.fmt),2,y-2)}
+  x.setLineDash([4,4]);x.strokeStyle=css('--bad');x.beginPath();x.moveTo(0,py(m.warn));x.lineTo(w,py(m.warn));x.stroke();x.setLineDash([]);
+  x.strokeStyle=css(m.c==='--ink'?'--ink':m.c);x.lineWidth=2;x.beginPath();
+  m.h.forEach((v,i)=>{const X=i/(H-1)*(w-4)+2;i?x.lineTo(X,py(v)):x.moveTo(X,py(v))});x.stroke();
+}
+let live=null,timer=null;
+async function fetchLive(){
+  try{
+    const u='https://api.thingspeak.com/channels/'+encodeURIComponent(live.id)+'/feeds.json?results='+H+(live.key?'&api_key='+encodeURIComponent(live.key):'');
+    const r=await fetch(u);if(!r.ok)throw 0;
+    const j=await r.json();
+    M.forEach((m,i)=>{const a=j.feeds.map(f=>parseFloat(f['field'+(i+1)])).filter(v=>!isNaN(v));
+      if(a.length){m.h=a.slice(-H);while(m.h.length<H)m.h.unshift(m.h[0]);m.v=m.h[H-1]}});
+    const l=j.feeds[j.feeds.length-1];if(l)tick.n=(+l.entry_id||tick.n+1)-1;
+    $('status').textContent='Live: ThingSpeak channel '+live.id+', refreshes every 15 s';return true;
+  }catch(e){$('status').textContent='ThingSpeak unreachable: check Channel ID and Read key';return false}
+}
+async function tick(){
+  const t=new Date().toLocaleTimeString();
+  if(live){if(!await fetchLive())return}
+  else M.forEach(m=>{
+    let drift=(Math.random()-.5)*m.d*2;
+    if(m.k==='co2'&&st.fan)drift-=45; if(m.k==='co2'&&!st.fan)drift+=8;
+    if(m.k==='pm'&&st.pur)drift-=4; if(m.k==='pm'&&!st.pur)drift+=.6;
+    if(Math.random()<.04&&m.k!=='temp'&&m.k!=='hum')drift+=m.d*5;
+    m.v=Math.min(m.max,Math.max(m.min,m.v+drift));m.h.push(m.v);m.h.shift();
+  });
+  const bad=M.filter(m=>m.v>m.warn);
+  if(st.auto){st.fan=M[3].v>1000;st.pur=M[2].v>35;$('t-fan').setAttribute('aria-pressed',st.fan);$('t-pur').setAttribute('aria-pressed',st.pur)}
+  const a=$('alert');
+  if(bad.length&&st.alt){a.textContent='Blynk event "air_alert" sent: '+bad.map(m=>m.n+' '+m.v.toFixed(m.fmt)+' '+m.u).join(', ')+' above threshold.';a.classList.add('on')}else a.classList.remove('on');
+  M.forEach(m=>{
+    $('v-'+m.k).textContent=m.v.toFixed(m.fmt);
+    $('s-'+m.k).innerHTML=`<span class="${cls(m)}">${lab(m)}</span> · limit ${m.warn}`;
+    $('r-'+m.k).textContent='min '+Math.min(...m.h).toFixed(m.fmt)+' · max '+Math.max(...m.h).toFixed(m.fmt);
+    $('ga-'+m.k).setAttribute('stroke-dasharray',((m.v-m.min)/(m.max-m.min)*100).toFixed(1)+' 100');
+    $('ga-'+m.k).setAttribute('stroke',m.v>m.warn?css('--bad'):css('--bl'));
+    $('gt-'+m.k).textContent=m.v.toFixed(m.fmt);
+    draw(m);
+  });
+  log.unshift(`${t}  entry ${++tick.n}  f1=${M[0].v.toFixed(1)} f2=${M[1].v.toFixed(0)} f3=${M[2].v.toFixed(0)} f4=${M[3].v.toFixed(0)}`);
+  if(log.length>8)log.pop();$('feed').innerHTML=log.join('<br>');
+}
+tick.n=4800;
+[['fan','t-fan'],['pur','t-pur'],['alt','t-alt'],['auto','t-auto']].forEach(([k,id])=>$(id).onclick=()=>{
+  st[k]=!st[k];$(id).setAttribute('aria-pressed',st[k]);
+  if((k==='fan'||k==='pur')&&st.auto){st.auto=false;$('t-auto').setAttribute('aria-pressed',false)}
+});
+$('t-auto').setAttribute('aria-pressed',true);
+for(let i=0;i<3;i++)tick();
+function start(id,key){
+  clearInterval(timer);
+  live=id?{id:id,key:key}:null;
+  if(!live)$('status').textContent='Demo mode: simulated stream, updates every 3 s';
+  try{id?localStorage.setItem('ts',JSON.stringify({id,key})):localStorage.removeItem('ts')}catch(e){}
+  tick();timer=setInterval(tick,live?15000:3000);
+}
+$('go').onclick=()=>{const id=$('cid').value.trim();if(!id){$('status').textContent='Enter a Channel ID first';return}start(id,$('ckey').value.trim())};
+$('demo').onclick=()=>start(null);
+(function(){
+  const q=new URLSearchParams(location.search);let id=q.get('channel'),key=q.get('key')||'';
+  if(!id){try{const o=JSON.parse(localStorage.getItem('ts')||'null');if(o){id=o.id;key=o.key}}catch(e){}}
+  if(id){$('cid').value=id;$('ckey').value=key;start(id,key)}else timer=setInterval(tick,3000);
+})();
+addEventListener('resize',()=>M.forEach(draw));
+</script>
+</body>
+</html>
