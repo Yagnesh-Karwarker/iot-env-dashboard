@@ -153,7 +153,7 @@ void loop(){
 <pre>https://api.thingspeak.com/channels/
   CHANNEL_ID/feeds.json?results=60
   &amp;api_key=READ_API_KEY</pre>
-      <div class="row" style="margin-top:12px"><input placeholder="Channel ID" aria-label="Channel ID" id="cid" inputmode="numeric"><input placeholder="Read API key (blank if public)" aria-label="Read API key" id="ckey"></div>
+      <div class="row" style="margin-top:12px"><input placeholder="Channel ID" aria-label="Channel ID" id="cid" inputmode="numeric" value="3624763"><input placeholder="Read API key (blank if public)" aria-label="Read API key" id="ckey"></div>
       <div class="row" style="margin-top:8px"><button id="go" style="padding:8px 14px;border:0;border-radius:6px;background:var(--ts);color:#fff;font:inherit;cursor:pointer">Connect live data</button><button id="demo" style="padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer">Back to demo</button></div>
       <p class="note">Demo mode simulates readings. Live mode reads your ThingSpeak channel every 15 s. Details stay in your browser only. You can also open this page with <code>?channel=ID&amp;key=READKEY</code>. Blynk switches here are display-only; real control happens in the Blynk app.</p>
     </div>
@@ -244,7 +244,7 @@ function start(id,key){
 $('go').onclick=()=>{const id=$('cid').value.trim();if(!id){$('status').textContent='Enter a Channel ID first';return}start(id,$('ckey').value.trim())};
 $('demo').onclick=()=>start(null);
 (function(){
-  const q=new URLSearchParams(location.search);let id=q.get('channel'),key=q.get('key')||'';
+  const q=new URLSearchParams(location.search);let id=q.get('channel')||'3624763',key=q.get('key')||'';
   if(!id){try{const o=JSON.parse(localStorage.getItem('ts')||'null');if(o){id=o.id;key=o.key}}catch(e){}}
   if(id){$('cid').value=id;$('ckey').value=key;start(id,key)}else timer=setInterval(tick,3000);
 })();
